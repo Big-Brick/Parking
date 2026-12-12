@@ -3,7 +3,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QTableView, QVBoxLayout, QWidget
 
 from parking_manager.delegates import ButtonDelegate, StatusDotDelegate
-from parking_manager.dialogs import CarDialog, DailyListEntryDialog, ParkingEventDialog, PermitDialog
+from parking_manager.dialogs import CarDialog, ParkingEventDialog, PermitDialog
 from parking_manager.models import ALL_LOCATIONS, car_label
 from parking_manager.service import ParkingService
 from parking_manager.table_models import CarsModel, SimpleTableModel
@@ -154,13 +154,6 @@ class CrudTab(BaseTab):
                 [[permit.id, car_label(cars[permit.car_id]), permit.start_date, permit.end_date] for permit in permits],
                 [permit.id or 0 for permit in permits],
             )
-        elif self.kind == "daily":
-            entries = self.service.daily.list_entries()
-            self.model = SimpleTableModel(
-                ["ID", "Date", "Car", "Permit"],
-                [[entry.id, entry.list_date, car_label(cars[entry.car_id]), entry.permit_id or ""] for entry in entries],
-                [entry.id or 0 for entry in entries],
-            )
         else:
             events = self.service.events.list_events()
             self.model = SimpleTableModel(
@@ -180,15 +173,6 @@ class CrudTab(BaseTab):
                 dialog = PermitDialog(self, cars)
                 if dialog.exec() == QDialog.DialogCode.Accepted:
                     self.service.permits.add_permit(dialog.get_permit())
-            elif self.kind == "daily":
-                dialog = DailyListEntryDialog(
-                    self,
-                    cars,
-                    self.service.permits.list_permits(),
-                    daily_entries=self.service.daily.list_entries(),
-                )
-                if dialog.exec() == QDialog.DialogCode.Accepted:
-                    self.service.daily.add_entry(dialog.get_entry())
             else:
                 dialog = ParkingEventDialog(self, cars)
                 if dialog.exec() == QDialog.DialogCode.Accepted:
@@ -208,18 +192,6 @@ class CrudTab(BaseTab):
                 dialog = PermitDialog(self, cars, item)
                 if dialog.exec() == QDialog.DialogCode.Accepted:
                     self.service.permits.update_permit(dialog.get_permit(item_id))
-            elif self.kind == "daily":
-                daily_entries = self.service.daily.list_entries()
-                item = next(entry for entry in daily_entries if entry.id == item_id)
-                dialog = DailyListEntryDialog(
-                    self,
-                    cars,
-                    self.service.permits.list_permits(),
-                    item,
-                    daily_entries,
-                )
-                if dialog.exec() == QDialog.DialogCode.Accepted:
-                    self.service.daily.update_entry(dialog.get_entry(item_id))
             else:
                 item = next(event for event in self.service.events.list_events() if event.id == item_id)
                 dialog = ParkingEventDialog(self, cars, item)
@@ -235,8 +207,6 @@ class CrudTab(BaseTab):
             return
         if self.kind == "permits":
             self.service.permits.delete_permit(item_id)
-        elif self.kind == "daily":
-            self.service.daily.delete_entry(item_id)
         else:
             self.service.events.delete_event(item_id)
         self.service.data_changed.emit()

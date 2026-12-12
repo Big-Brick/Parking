@@ -6,22 +6,36 @@ from PySide6.QtCore import QObject, Signal
 
 from parking_manager.database import DatabaseManager
 from parking_manager.models import CarDisplayRow, EventType
-from parking_manager.repositories import CarRepository, DailyListRepository, ParkingEventRepository, PermitRepository
+from parking_manager.repositories import CarRepository, DailyOrderRepository, ParkingEventRepository, PermitRepository
 
 
 class ParkingService(QObject):
     data_changed = Signal()
+    working_date_changed = Signal(object)
 
     def __init__(self, db: DatabaseManager) -> None:
         super().__init__()
         self.cars = CarRepository(db)
         self.permits = PermitRepository(db)
-        self.daily = DailyListRepository(db)
+        self.daily = DailyOrderRepository(db)
         self.events = ParkingEventRepository(db)
+        self._working_date = date.today()
+        self.daily.ensure_order(self._working_date)
+
+    @property
+    def working_date(self) -> date:
+        return self._working_date
+
+    def set_working_date(self, day: date) -> None:
+        # The UI selects a date, not a potentially stale order ID.
+        self.daily.ensure_order(day)
+        self._working_date = day
+        self.working_date_changed.emit(day)
+        self.data_changed.emit()
 
     def car_rows(self, location_filter: str | None, plate_query: str) -> list[CarDisplayRow]:
         now = datetime.now()
-        today = date.today()
+        today = self.working_date
         normalized_query = plate_query.strip().lower()
         rows: list[CarDisplayRow] = []
         for car in self.cars.list_cars():

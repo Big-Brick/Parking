@@ -8,8 +8,10 @@ A local desktop parking-lot manager implemented with Python, PySide6, and embedd
 - Four editable data sets:
   - cars: license plate, model, and location;
   - individual permits: car reference, start datetime, and end datetime;
-  - daily car list: car reference, optional permit reference, and list date;
+  - daily orders: a unique date and a list of cars with optional matching permit references;
   - parking events: car reference, entering/leaving type, and timestamp.
+- The global working date defaults to today. Selecting any date automatically creates an empty order if needed and opens that order in Daily Orders. The Cars tab daily-order indicator follows this date; permit validity uses the actual current time.
+- Daily Orders supports editing dates, adding/removing cars, deleting orders and copying car membership from the previous order into an empty order. Deleting the current order leaves it absent until the date is selected again or Create order is clicked.
 - Cars tab includes:
   - location filtering;
   - automatic license-plate search with whitespace-trimmed partial matching;
@@ -38,3 +40,11 @@ By default, data is stored in `parking.db` next to `parking_manager.py`. To choo
 ```bash
 python parking_manager.py --database /path/to/parking.db
 ```
+
+## Database migration
+
+Back up your SQLite file before upgrading. The old daily_car_list is grouped by date automatically. Identical duplicate rows are consolidated. Conflicting duplicates or mismatched permit references stop migration without removing the legacy rows; correct the old database before retrying.
+
+## Tests
+
+Run `QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests` after installing requirements.

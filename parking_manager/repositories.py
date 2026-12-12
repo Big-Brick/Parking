@@ -6,7 +6,8 @@ from parking_manager.database import DatabaseManager
 from parking_manager.models import (
     ISO_DATE,
     Car,
-    DailyCarEntry,
+    DailyOrder,
+    DailyOrderEntry,
     EventType,
     IndividualPermit,
     ParkingEvent,
@@ -99,41 +100,93 @@ class PermitRepository:
         )
 
 
-class DailyListRepository:
+class DailyOrderRepository:
     def __init__(self, db: DatabaseManager) -> None:
         self.db = db
 
-    def add_entry(self, entry: DailyCarEntry) -> int:
-        cursor = self.db.execute(
-            "INSERT INTO daily_car_list (car_id, permit_id, list_date) VALUES (?, ?, ?)",
-            (entry.car_id, entry.permit_id, entry.list_date.strftime(ISO_DATE)),
-        )
-        return int(cursor.lastrowid)
-
-    def update_entry(self, entry: DailyCarEntry) -> None:
-        self.db.execute(
-            "UPDATE daily_car_list SET car_id = ?, permit_id = ?, list_date = ? WHERE id = ?",
-            (entry.car_id, entry.permit_id, entry.list_date.strftime(ISO_DATE), entry.id),
-        )
-
-    def delete_entry(self, entry_id: int) -> None:
-        self.db.execute("DELETE FROM daily_car_list WHERE id = ?", (entry_id,))
-
-    def list_entries(self) -> list[DailyCarEntry]:
-        rows = self.db.fetch_all("SELECT * FROM daily_car_list ORDER BY list_date DESC")
-        return [
-            DailyCarEntry(row["id"], row["car_id"], row["permit_id"], date.fromisoformat(row["list_date"]))
-            for row in rows
-        ]
-
-    def is_car_on_daily_list(self, car_id: int, list_date: date) -> bool:
-        return (
-            self.db.fetch_one(
-                "SELECT 1 FROM daily_car_list WHERE car_id = ? AND list_date = ? LIMIT 1",
-                (car_id, list_date.strftime(ISO_DATE)),
+    def add_order(self, order: DailyOrder) -> int:
+        with self.db.connection:
+            cursor = self.db.connection.execute(
+                "INSERT INTO daily_orders (order_date) VALUES (?)",
+                (order.order_date.isoformat(),),
             )
-            is not None
+            order_id = int(cursor.lastrowid)
+            self.db.connection.executemany(
+                "INSERT INTO daily_order_entries (order_id, car_id, permit_id) VALUES (?, ?, ?)",
+                [(order_id, e.car_id, e.permit_id) for e in order.entries],
+            )
+        return order_id
+
+    def ensure_order(self, day: date) -> DailyOrder:
+        self.db.execute(
+            "INSERT INTO daily_orders (order_date) VALUES (?) ON CONFLICT(order_date) DO NOTHING",
+            (day.isoformat(),),
         )
+        order = self.get_order(day)
+        assert order is not None
+        return order
+
+    def get_order(self, day: date) -> DailyOrder | None:
+        row = self.db.fetch_one(
+            "SELECT id, order_date FROM daily_orders WHERE order_date = ?", (day.isoformat(),)
+        )
+        return self._load_order(row) if row is not None else None
+
+    def _load_order(self, row) -> DailyOrder:
+        entries = self.db.fetch_all(
+            "SELECT car_id, permit_id FROM daily_order_entries WHERE order_id = ? ORDER BY car_id",
+            (row["id"],),
+        )
+        return DailyOrder(
+            row["id"], date.fromisoformat(row["order_date"]),
+            [DailyOrderEntry(e["car_id"], e["permit_id"]) for e in entries],
+        )
+
+    def list_orders(self) -> list[DailyOrder]:
+        return [self._load_order(row) for row in self.db.fetch_all(
+            "SELECT id, order_date FROM daily_orders ORDER BY order_date DESC"
+        )]
+
+    def change_date(self, order_id: int, day: date) -> None:
+        self.db.execute(
+            "UPDATE daily_orders SET order_date = ? WHERE id = ?", (day.isoformat(), order_id)
+        )
+
+    def delete_order(self, order_id: int) -> None:
+        self.db.execute("DELETE FROM daily_orders WHERE id = ?", (order_id,))
+
+    def add_entry(self, order_id: int, entry: DailyOrderEntry) -> None:
+        self.db.execute(
+            "INSERT INTO daily_order_entries (order_id, car_id, permit_id) VALUES (?, ?, ?)",
+            (order_id, entry.car_id, entry.permit_id),
+        )
+
+    def add_entries(self, order_id: int, entries: list[DailyOrderEntry]) -> None:
+        with self.db.connection:
+            self.db.connection.executemany(
+                "INSERT INTO daily_order_entries (order_id, car_id, permit_id) VALUES (?, ?, ?)",
+                [(order_id, e.car_id, e.permit_id) for e in entries],
+            )
+
+    def update_entry(self, order_id: int, old_car_id: int, entry: DailyOrderEntry) -> None:
+        self.db.execute(
+            "UPDATE daily_order_entries SET car_id = ?, permit_id = ? WHERE order_id = ? AND car_id = ?",
+            (entry.car_id, entry.permit_id, order_id, old_car_id),
+        )
+
+    def delete_entry(self, order_id: int, car_id: int) -> None:
+        self.db.execute(
+            "DELETE FROM daily_order_entries WHERE order_id = ? AND car_id = ?", (order_id, car_id)
+        )
+
+    def is_car_on_daily_list(self, car_id: int, day: date) -> bool:
+        return self.db.fetch_one(
+            """
+            SELECT 1 FROM daily_order_entries e
+            JOIN daily_orders o ON o.id = e.order_id
+            WHERE e.car_id = ? AND o.order_date = ?
+            """, (car_id, day.isoformat())
+        ) is not None
 
 
 class ParkingEventRepository:

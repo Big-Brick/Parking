@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Literal
 
@@ -27,11 +27,16 @@ class IndividualPermit:
 
 
 @dataclass(slots=True)
-class DailyCarEntry:
-    id: int | None
+class DailyOrderEntry:
     car_id: int
-    permit_id: int | None
-    list_date: date
+    permit_id: int | None = None
+
+
+@dataclass(slots=True)
+class DailyOrder:
+    id: int | None
+    order_date: date
+    entries: list[DailyOrderEntry] = field(default_factory=list)
 
 
 @dataclass(slots=True)
