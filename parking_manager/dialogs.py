@@ -16,7 +16,7 @@ class CarDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Car")
-        self.plate_input = QLineEdit(car.license_plate if car else "")
+        self.plate_input = QLineEdit(car.license_plate if car else "", self)
         self.model_input = FilterableComboBox(models, car.model if car else "", self)
         self.location_input = FilterableComboBox(locations, car.location if car else "", self)
         form = QFormLayout(self)
@@ -27,6 +27,10 @@ class CarDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+
+        self.setTabOrder(self.plate_input, self.model_input)
+        self.setTabOrder(self.model_input, self.location_input)
+        self.plate_input.setFocus()
 
     def get_car(self, car_id: int | None = None) -> Car:
         return Car(
