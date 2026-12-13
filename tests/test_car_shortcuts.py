@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtCore import QItemSelectionModel
+from PySide6.QtCore import QDate, QItemSelectionModel, QTime
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 from parking_manager.database import DatabaseManager
 from parking_manager.dialogs import PermitDialog
@@ -22,6 +22,9 @@ class CarShortcutsTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        cache = patch.object(PermitDialog, "_last_created_dates", None)
+        cache.start()
+        self.addCleanup(cache.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.db = DatabaseManager(Path(self.tmp.name) / "parking.db")
         self.service = ParkingService(self.db)
@@ -123,3 +126,36 @@ class CarShortcutsTests(unittest.TestCase):
         self.assertEqual(permit.start_date.time(), datetime.min.time())
         self.assertEqual(permit.end_date.time(), datetime.min.time())
         self.assertEqual(permit.end_date.date(), permit.start_date.date() + timedelta(days=1))
+
+    def test_new_permit_reuses_last_saved_dates_without_remembering_times(self):
+        tab = CarsTab(self.service)
+        select = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+        tab.table.selectionModel().select(tab.model.index(0, 0), select)
+
+        def accept_with_dates(dialog):
+            dialog.start_input.setDate(QDate(2031, 2, 8))
+            dialog.start_input.setTime(QTime(7, 30))
+            dialog.end_input.setDate(QDate(2031, 2, 10))
+            dialog.end_input.setTime(QTime(18, 15))
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(PermitDialog, "exec", accept_with_dates):
+            tab.add_permit()
+
+        parent = QWidget()
+        cars = self.service.cars.list_cars()
+        dialog = PermitDialog(parent, cars, fixed_car_id=self.ids[1])
+        permit = dialog.get_permit()
+        self.assertEqual(permit.start_date, datetime(2031, 2, 8))
+        self.assertEqual(permit.end_date, datetime(2031, 2, 10))
+        dialog.start_input.setDate(QDate(2031, 2, 9))
+        dialog.reject()
+
+        saved = self.service.permits.list_permits()[0]
+        edit = PermitDialog(parent, cars, saved)
+        self.assertEqual(edit.get_permit(saved.id), saved)
+        edit.start_input.setDate(QDate(2031, 2, 7))
+        edit.accept()
+        next_dialog = PermitDialog(parent, cars)
+        self.assertEqual(next_dialog.get_permit().start_date.date(), date(2031, 2, 8))
+        self.assertEqual(next_dialog.get_permit().end_date.date(), date(2031, 2, 10))

@@ -136,7 +136,9 @@ class CarsTab(BaseTab):
         try:
             dialog = PermitDialog(self, [car], fixed_car_id=car.id)
             if dialog.exec() == QDialog.DialogCode.Accepted:
-                self.service.permits.add_permit(dialog.get_permit())
+                permit = dialog.get_permit()
+                self.service.permits.add_permit(permit)
+                PermitDialog.remember_created_dates(permit)
                 self.service.data_changed.emit()
         except Exception as exc:
             self.show_error(exc)
@@ -274,7 +276,9 @@ class CrudTab(BaseTab):
             if self.kind == "permits":
                 dialog = PermitDialog(self, cars)
                 if dialog.exec() == QDialog.DialogCode.Accepted:
-                    self.service.permits.add_permit(dialog.get_permit())
+                    permit = dialog.get_permit()
+                    self.service.permits.add_permit(permit)
+                    PermitDialog.remember_created_dates(permit)
             else:
                 dialog = ParkingEventDialog(self, cars)
                 if dialog.exec() == QDialog.DialogCode.Accepted:

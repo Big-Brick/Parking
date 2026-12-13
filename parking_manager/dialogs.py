@@ -163,6 +163,13 @@ class PlateSuffixDialog(QDialog):
         return self.suffix_input.currentText().strip()
 
 class PermitDialog(QDialog):
+    # Session-only defaults, shared by both creation entry points.
+    _last_created_dates: tuple[date, date] | None = None
+
+    @classmethod
+    def remember_created_dates(cls, permit: IndividualPermit) -> None:
+        cls._last_created_dates = (permit.start_date.date(), permit.end_date.date())
+
     def __init__(
         self, parent: QWidget, cars: list[Car], permit: IndividualPermit | None = None,
         *, fixed_car_id: int | None = None,
@@ -175,9 +182,14 @@ class PermitDialog(QDialog):
         start = QDateTime.currentDateTime()
         if fixed_car_id is not None and permit is None:
             start.setTime(QTime(0, 0))
+        end = start.addDays(1)
+        if permit is None and self._last_created_dates is not None:
+            start_day, end_day = self._last_created_dates
+            start.setDate(QDate(start_day.year, start_day.month, start_day.day))
+            end.setDate(QDate(end_day.year, end_day.month, end_day.day))
         self.start_input = QDateTimeEdit(start)
         self.start_input.setCalendarPopup(True)
-        self.end_input = QDateTimeEdit(start.addDays(1))
+        self.end_input = QDateTimeEdit(end)
         self.end_input.setCalendarPopup(True)
         if permit:
             self.car_combo.setCurrentIndex(max(self.car_combo.findData(permit.car_id), 0))
