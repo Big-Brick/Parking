@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Literal
 
@@ -13,9 +13,16 @@ EventType = Literal["entering", "leaving"]
 @dataclass(slots=True)
 class Car:
     id: int | None
-    license_plate: str
+    license_plate: str | None
     model: str
     location: str
+    plate_suffix: str = ""
+
+    @property
+    def full_license_plate(self) -> str:
+        if self.license_plate is None:
+            return "б/н"
+        return f"{self.license_plate} {self.plate_suffix}" if self.plate_suffix else self.license_plate
 
 
 @dataclass(slots=True)
@@ -27,11 +34,16 @@ class IndividualPermit:
 
 
 @dataclass(slots=True)
-class DailyCarEntry:
-    id: int | None
+class DailyOrderEntry:
     car_id: int
-    permit_id: int | None
-    list_date: date
+    permit_id: int | None = None
+
+
+@dataclass(slots=True)
+class DailyOrder:
+    id: int | None
+    order_date: date
+    entries: list[DailyOrderEntry] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -52,9 +64,17 @@ class CarDisplayRow:
     is_on_daily_list: bool
 
 
+@dataclass(slots=True)
+class LocationSummary:
+    location: str
+    total: int = 0
+    daily_order: int = 0
+    valid_permit: int = 0
+
+
 def to_iso_datetime(value: datetime) -> str:
     return value.replace(microsecond=0).strftime(ISO_DATETIME)
 
 
 def car_label(car: Car) -> str:
-    return f"{car.license_plate} — {car.model} ({car.location})"
+    return f"{car.full_license_plate} — {car.model} ({car.location})"
