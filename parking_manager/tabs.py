@@ -51,10 +51,14 @@ class CarsTab(BaseTab):
         self.edit_button = QPushButton("Edit")
         self.delete_button = QPushButton("Delete")
         self.suffix_button = QPushButton("Set plate suffix")
+        self.permit_button = QPushButton("Add permit")
+        self.daily_order_button = QPushButton("Add to daily order")
         add_button.clicked.connect(self.add_car)
         self.edit_button.clicked.connect(self.edit_car)
         self.delete_button.clicked.connect(self.delete_car)
         self.suffix_button.clicked.connect(self.set_plate_suffix)
+        self.permit_button.clicked.connect(self.add_permit)
+        self.daily_order_button.clicked.connect(self.add_to_daily_order)
         self.location_filter.currentIndexChanged.connect(self.refresh)
         self.search_input.textChanged.connect(self.refresh)
 
@@ -67,6 +71,8 @@ class CarsTab(BaseTab):
         buttons.addWidget(self.edit_button)
         buttons.addWidget(self.delete_button)
         buttons.addWidget(self.suffix_button)
+        buttons.addWidget(self.permit_button)
+        buttons.addWidget(self.daily_order_button)
         buttons.addStretch()
         layout = QVBoxLayout(self)
         layout.addLayout(filters)
@@ -98,6 +104,41 @@ class CarsTab(BaseTab):
         self.edit_button.setEnabled(count == 1)
         self.delete_button.setEnabled(count == 1)
         self.suffix_button.setEnabled(count > 0)
+        self.permit_button.setEnabled(count == 1)
+        self.daily_order_button.setEnabled(count > 0)
+        self.daily_order_button.setToolTip(
+            f"Add selected cars to the order for {self.service.working_date.isoformat()}"
+        )
+
+    def add_permit(self) -> None:
+        ids = self.selected_car_ids()
+        if len(ids) != 1:
+            return
+        car = self.service.cars.get_car(ids[0])
+        if car is None or car.id is None:
+            return
+        try:
+            dialog = PermitDialog(self, [car], fixed_car_id=car.id)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.service.permits.add_permit(dialog.get_permit())
+                self.service.data_changed.emit()
+        except Exception as exc:
+            self.show_error(exc)
+
+    def add_to_daily_order(self) -> None:
+        ids = self.selected_car_ids()
+        if not ids:
+            return
+        day = self.service.working_date
+        try:
+            added, skipped = self.service.add_cars_to_working_order(ids)
+        except Exception as exc:
+            self.show_error(exc)
+            return
+        QMessageBox.information(
+            self, "Daily order",
+            f"Order for {day.isoformat()}: added {added}, already listed {skipped}.",
+        )
 
     def set_plate_suffix(self) -> None:
         ids = self.selected_car_ids()

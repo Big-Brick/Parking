@@ -1,0 +1,99 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from PySide6.QtCore import QItemSelectionModel
+from PySide6.QtWidgets import QApplication, QDialog, QWidget
+from parking_manager.database import DatabaseManager
+from parking_manager.dialogs import PermitDialog
+from parking_manager.models import Car, DailyOrderEntry, IndividualPermit
+from parking_manager.service import ParkingService
+from parking_manager.tabs import CarsTab
+
+
+class CarShortcutsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = DatabaseManager(Path(self.tmp.name) / "parking.db")
+        self.service = ParkingService(self.db)
+        self.ids = [self.service.cars.add_car(Car(None, f"{i:04}", "M", "L"))
+                    for i in range(1, 5)]
+        self.day = date(2031, 2, 3)
+        self.service.set_working_date(self.day)
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def permit(self, car, start_day=None):
+        start = datetime.combine(start_day or self.day, datetime.min.time())
+        return self.service.permits.add_permit(
+            IndividualPermit(None, car, start, start + timedelta(hours=12))
+        )
+
+    def test_bulk_uses_working_date_and_preserves_existing_entries(self):
+        a, b, c, d = self.ids
+        permit_a = self.permit(a)
+        self.permit(b)
+        self.permit(b)
+        self.permit(c, self.day - timedelta(days=1))
+        self.permit(d)
+        order = self.service.daily.get_order(self.day)
+        self.service.daily.add_entry(order.id, DailyOrderEntry(d))
+        self.assertEqual(self.service.add_cars_to_working_order([a, b, c, d, a]), (3, 1))
+        actual = {e.car_id: e.permit_id for e in self.service.daily.get_order(self.day).entries}
+        self.assertEqual(actual, {a: permit_a, b: None, c: None, d: None})
+        self.assertEqual(self.service.add_cars_to_working_order(self.ids), (0, 4))
+        self.assertTrue(all(r.is_on_daily_list for r in self.service.car_rows(None, "")))
+        self.service.set_working_date(self.day + timedelta(days=1))
+        self.assertFalse(any(r.is_on_daily_list for r in self.service.car_rows(None, "")))
+
+    def test_recreates_deleted_order_and_rolls_back_on_error(self):
+        order = self.service.daily.get_order(self.day)
+        self.service.daily.delete_order(order.id)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.service.add_cars_to_working_order([self.ids[0], 99999])
+        self.assertIsNone(self.service.daily.get_order(self.day))
+        self.assertEqual(self.service.add_cars_to_working_order(self.ids[:2]), (2, 0))
+
+    def test_fixed_car_permit_dialog(self):
+        parent = QWidget()
+        cars = self.service.cars.list_cars()
+        dialog = PermitDialog(parent, cars, fixed_car_id=self.ids[1])
+        self.assertFalse(dialog.car_combo.isEnabled())
+        self.assertEqual(dialog.get_permit().car_id, self.ids[1])
+
+    def test_selection_buttons_and_shortcuts(self):
+        tab = CarsTab(self.service)
+        self.service.data_changed.connect(tab.refresh)
+        self.assertFalse(tab.permit_button.isEnabled())
+        self.assertFalse(tab.daily_order_button.isEnabled())
+        select = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+        tab.table.selectionModel().select(tab.model.index(0, 0), select)
+        self.assertTrue(tab.permit_button.isEnabled())
+        self.assertTrue(tab.daily_order_button.isEnabled())
+        with patch.object(PermitDialog, "exec", return_value=QDialog.DialogCode.Accepted):
+            tab.add_permit()
+        permits = self.service.permits.list_permits()
+        self.assertEqual(len(permits), 1)
+        self.assertEqual(permits[0].car_id, self.ids[0])
+        for row in (0, 1):
+            tab.table.selectionModel().select(tab.model.index(row, 0), select)
+        self.assertFalse(tab.permit_button.isEnabled())
+        self.assertTrue(tab.daily_order_button.isEnabled())
+        with patch("parking_manager.tabs.QMessageBox.information") as info:
+            tab.add_to_daily_order()
+        self.assertIn("added 2", info.call_args.args[2])
+        self.assertEqual({e.car_id for e in self.service.daily.get_order(self.day).entries},
+                         set(self.ids[:2]))
+        self.assertEqual(tab.model.rows[0][5], True)
+        self.assertEqual(tab.model.rows[1][5], True)

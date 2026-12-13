@@ -190,6 +190,40 @@ class DailyOrderRepository:
                 [(order_id, e.car_id, e.permit_id) for e in entries],
             )
 
+    def add_cars_for_date(self, day: date, car_ids: list[int]) -> tuple[int, int]:
+        """Add missing cars atomically; preserve existing order entries."""
+        ids = list(dict.fromkeys(car_ids))
+        if not ids:
+            return 0, 0
+        date_text = day.isoformat()
+        added = 0
+        with self.db.connection:
+            self.db.connection.execute(
+                "INSERT INTO daily_orders (order_date) VALUES (?) ON CONFLICT(order_date) DO NOTHING",
+                (date_text,),
+            )
+            order_id = self.db.connection.execute(
+                "SELECT id FROM daily_orders WHERE order_date = ?", (date_text,)
+            ).fetchone()["id"]
+            for car_id in ids:
+                # Match the entry dialog: auto-link only when exactly one
+                # permit overlaps the selected calendar date.
+                cursor = self.db.connection.execute(
+                    """
+                    INSERT INTO daily_order_entries (order_id, car_id, permit_id)
+                    VALUES (?, ?, (
+                        SELECT CASE WHEN COUNT(*) = 1 THEN MIN(id) ELSE NULL END
+                        FROM individual_permits
+                        WHERE car_id = ? AND substr(start_date, 1, 10) <= ?
+                            AND substr(end_date, 1, 10) >= ?
+                    ))
+                    ON CONFLICT(order_id, car_id) DO NOTHING
+                    """,
+                    (order_id, car_id, car_id, date_text, date_text),
+                )
+                added += cursor.rowcount
+        return added, len(ids) - added
+
     def update_entry(self, order_id: int, old_car_id: int, entry: DailyOrderEntry) -> None:
         self.db.execute(
             "UPDATE daily_order_entries SET car_id = ?, permit_id = ? WHERE order_id = ? AND car_id = ?",

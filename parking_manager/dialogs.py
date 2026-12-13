@@ -106,7 +106,10 @@ class PlateSuffixDialog(QDialog):
 
 
 class PermitDialog(QDialog):
-    def __init__(self, parent: QWidget, cars: list[Car], permit: IndividualPermit | None = None) -> None:
+    def __init__(
+        self, parent: QWidget, cars: list[Car], permit: IndividualPermit | None = None,
+        *, fixed_car_id: int | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Permit")
         self.car_combo = QComboBox()
@@ -120,6 +123,12 @@ class PermitDialog(QDialog):
             self.car_combo.setCurrentIndex(max(self.car_combo.findData(permit.car_id), 0))
             self.start_input.setDateTime(QDateTime(permit.start_date))
             self.end_input.setDateTime(QDateTime(permit.end_date))
+        if fixed_car_id is not None:
+            index = self.car_combo.findData(fixed_car_id)
+            if index < 0:
+                raise ValueError("Selected car is unavailable")
+            self.car_combo.setCurrentIndex(index)
+            self.car_combo.setEnabled(False)
         form = QFormLayout(self)
         form.addRow("Car", self.car_combo)
         form.addRow("Start", self.start_input)

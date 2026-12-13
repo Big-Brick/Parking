@@ -57,6 +57,12 @@ class ParkingService(QObject):
             )
         return rows
 
+    def add_cars_to_working_order(self, car_ids: list[int]) -> tuple[int, int]:
+        result = self.daily.add_cars_for_date(self.working_date, car_ids)
+        if car_ids:
+            self.data_changed.emit()
+        return result
+
     def log_event(self, car_id: int, event_type: EventType) -> None:
         self.events.log(car_id, event_type)
         self.data_changed.emit()
