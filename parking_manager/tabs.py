@@ -151,6 +151,8 @@ class CarsTab(BaseTab):
         except Exception as exc:
             self.show_error(exc)
             return
+        if len(ids) == 1 and added == 1 and skipped == 0:
+            return
         QMessageBox.information(
             self, "Daily order",
             f"Order for {day.isoformat()}: added {added}, already listed {skipped}.",

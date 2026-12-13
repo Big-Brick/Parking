@@ -97,3 +97,19 @@ class CarShortcutsTests(unittest.TestCase):
                          set(self.ids[:2]))
         self.assertEqual(tab.model.rows[0][5], True)
         self.assertEqual(tab.model.rows[1][5], True)
+
+    def test_single_car_add_is_silent_but_duplicate_is_reported(self):
+        tab = CarsTab(self.service)
+        self.service.data_changed.connect(tab.refresh)
+        select = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+        tab.table.selectionModel().select(tab.model.index(0, 0), select)
+        with patch("parking_manager.tabs.QMessageBox.information") as info:
+            tab.add_to_daily_order()
+            info.assert_not_called()
+            self.assertTrue(tab.model.rows[0][5])
+            tab.table.selectionModel().select(tab.model.index(0, 0), select)
+            tab.add_to_daily_order()
+            info.assert_called_once()
+            self.assertIn("already listed 1", info.call_args.args[2])
+        self.assertEqual([e.car_id for e in self.service.daily.get_order(self.day).entries],
+                         [self.ids[0]])
