@@ -21,15 +21,15 @@ class CarRepository:
 
     def add_car(self, car: Car) -> int:
         cursor = self.db.execute(
-            "INSERT INTO cars (license_plate, model, location) VALUES (?, ?, ?)",
-            (car.license_plate, car.model, car.location),
+            "INSERT INTO cars (license_plate, model, location, plate_suffix) VALUES (?, ?, ?, ?)",
+            (car.license_plate, car.model, car.location, car.plate_suffix),
         )
         return int(cursor.lastrowid)
 
     def update_car(self, car: Car) -> None:
         self.db.execute(
-            "UPDATE cars SET license_plate = ?, model = ?, location = ? WHERE id = ?",
-            (car.license_plate, car.model, car.location, car.id),
+            "UPDATE cars SET license_plate = ?, model = ?, location = ?, plate_suffix = ? WHERE id = ?",
+            (car.license_plate, car.model, car.location, car.plate_suffix, car.id),
         )
 
     def delete_car(self, car_id: int) -> None:
@@ -39,11 +39,29 @@ class CarRepository:
         row = self.db.fetch_one("SELECT * FROM cars WHERE id = ?", (car_id,))
         if row is None:
             return None
-        return Car(row["id"], row["license_plate"], row["model"], row["location"])
+        return Car(row["id"], row["license_plate"], row["model"], row["location"], row["plate_suffix"])
 
     def list_cars(self) -> list[Car]:
-        rows = self.db.fetch_all("SELECT * FROM cars ORDER BY license_plate COLLATE NOCASE")
-        return [Car(row["id"], row["license_plate"], row["model"], row["location"]) for row in rows]
+        rows = self.db.fetch_all("SELECT * FROM cars ORDER BY license_plate COLLATE NOCASE, plate_suffix COLLATE NOCASE, id")
+        return [Car(row["id"], row["license_plate"], row["model"], row["location"], row["plate_suffix"]) for row in rows]
+
+    def set_plate_suffix(self, car_ids: list[int], suffix: str) -> None:
+        ids = list(dict.fromkeys(car_ids))
+        if not ids:
+            return
+        # A collision on any row rolls back the whole operation, including
+        # vocabulary updates done by the database triggers.
+        with self.db.connection:
+            for car_id in ids:
+                cursor = self.db.connection.execute(
+                    "UPDATE cars SET plate_suffix = ? WHERE id = ?", (suffix, car_id)
+                )
+                if cursor.rowcount != 1:
+                    raise ValueError(f"Car #{car_id} no longer exists")
+
+    def list_plate_suffixes(self) -> list[str]:
+        rows = self.db.fetch_all("SELECT name FROM plate_suffixes")
+        return sorted((row["name"] for row in rows), key=lambda name: (name.casefold(), name))
 
     def list_models(self) -> list[str]:
         rows = self.db.fetch_all("SELECT name FROM car_models")

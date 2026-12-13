@@ -18,13 +18,16 @@ class DatabaseManager:
             raise
 
     def initialize_schema(self) -> None:
+        self.migrate_license_plates()
         self.connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS cars (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                license_plate TEXT NOT NULL UNIQUE,
+                license_plate TEXT NOT NULL,
                 model TEXT NOT NULL,
-                location TEXT NOT NULL
+                location TEXT NOT NULL,
+                plate_suffix TEXT NOT NULL DEFAULT '',
+                UNIQUE (license_plate, plate_suffix)
             );
 
             CREATE TABLE IF NOT EXISTS car_models (
@@ -34,6 +37,27 @@ class DatabaseManager:
             CREATE TABLE IF NOT EXISTS car_locations (
                 name TEXT PRIMARY KEY NOT NULL CHECK(length(trim(name)) > 0)
             );
+
+            CREATE TABLE IF NOT EXISTS plate_suffixes (
+                name TEXT PRIMARY KEY NOT NULL CHECK(length(trim(name)) > 0)
+            );
+
+            CREATE TRIGGER IF NOT EXISTS remember_plate_suffix_insert
+            AFTER INSERT ON cars
+            WHEN length(trim(NEW.plate_suffix)) > 0
+            BEGIN
+                INSERT OR IGNORE INTO plate_suffixes (name) VALUES (NEW.plate_suffix);
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS remember_plate_suffix_update
+            AFTER UPDATE OF plate_suffix ON cars
+            WHEN length(trim(NEW.plate_suffix)) > 0
+            BEGIN
+                INSERT OR IGNORE INTO plate_suffixes (name) VALUES (NEW.plate_suffix);
+            END;
+
+            INSERT OR IGNORE INTO plate_suffixes (name)
+                SELECT DISTINCT plate_suffix FROM cars WHERE length(trim(plate_suffix)) > 0;
 
             -- Retain vocabulary even after a car is edited or deleted.
             CREATE TRIGGER IF NOT EXISTS remember_car_values_insert
@@ -120,6 +144,54 @@ class DatabaseManager:
         )
         self.connection.commit()
         self.migrate_daily_orders()
+
+    def migrate_license_plates(self) -> None:
+        # Rebuild the parent table to replace its single-column UNIQUE
+        # constraint. Keep IDs, old text and the AUTOINCREMENT high-water mark.
+        columns = self.connection.execute("PRAGMA table_info(cars)").fetchall()
+        if not columns or any(column["name"] == "plate_suffix" for column in columns):
+            return
+
+        # SQLite requires disabling FK enforcement outside the transaction
+        # for a parent-table rebuild. Validate before committing and restore it.
+        self.connection.execute("PRAGMA foreign_keys = OFF")
+        try:
+            with self.connection:
+                self.connection.execute("BEGIN IMMEDIATE")
+                sequence = self.connection.execute(
+                    "SELECT seq FROM sqlite_sequence WHERE name = 'cars'"
+                ).fetchone()
+                self.connection.execute("""
+                    CREATE TABLE cars_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        license_plate TEXT NOT NULL,
+                        model TEXT NOT NULL,
+                        location TEXT NOT NULL,
+                        plate_suffix TEXT NOT NULL DEFAULT '',
+                        UNIQUE (license_plate, plate_suffix)
+                    )
+                """)
+                self.connection.execute("""
+                    INSERT INTO cars_new (id, license_plate, model, location, plate_suffix)
+                    SELECT id, license_plate, model, location, '' FROM cars
+                """)
+                self.connection.execute("DROP TABLE cars")
+                self.connection.execute("ALTER TABLE cars_new RENAME TO cars")
+                if sequence is not None:
+                    self.connection.execute(
+                        "INSERT INTO sqlite_sequence (name, seq) "
+                        "SELECT 'cars', ? WHERE NOT EXISTS "
+                        "(SELECT 1 FROM sqlite_sequence WHERE name = 'cars')",
+                        (sequence["seq"],),
+                    )
+                    self.connection.execute(
+                        "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'cars'",
+                        (sequence["seq"],),
+                    )
+                if self.connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                    raise sqlite3.IntegrityError("Foreign key check failed during plate migration")
+        finally:
+            self.connection.execute("PRAGMA foreign_keys = ON")
 
     def migrate_daily_orders(self) -> None:
         # Remove the legacy table only after a successful transactional migration.

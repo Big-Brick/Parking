@@ -16,6 +16,11 @@ class Car:
     license_plate: str
     model: str
     location: str
+    plate_suffix: str = ""
+
+    @property
+    def full_license_plate(self) -> str:
+        return f"{self.license_plate} {self.plate_suffix}" if self.plate_suffix else self.license_plate
 
 
 @dataclass(slots=True)
@@ -62,4 +67,4 @@ def to_iso_datetime(value: datetime) -> str:
 
 
 def car_label(car: Car) -> str:
-    return f"{car.license_plate} — {car.model} ({car.location})"
+    return f"{car.full_license_plate} — {car.model} ({car.location})"

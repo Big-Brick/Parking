@@ -81,7 +81,7 @@ class DailyOrdersTab(BaseTab):
         selection.blockSignals(was_blocked)
         cars = {c.id: c for c in self.service.cars.list_cars()}
         entries = self.order.entries if self.order is not None else []
-        entries = sorted(entries, key=lambda e: cars[e.car_id].license_plate.lower())
+        entries = sorted(entries, key=lambda e: cars[e.car_id].full_license_plate.lower())
         self.entry_model = SimpleTableModel(
             ["Car", "Permit"],
             [[car_label(cars[e.car_id]), e.permit_id if e.permit_id is not None else ""] for e in entries],

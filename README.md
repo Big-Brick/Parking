@@ -6,13 +6,14 @@ A local desktop parking-lot manager implemented with Python, PySide6, and embedd
 
 - No database server is required; the app opens a local SQLite file itself.
 - Four editable data sets:
-  - cars: license plate, model, and location;
+  - cars: license plate (four digits and an optional letter/digit suffix), model, and location;
   - individual permits: car reference, start datetime, and end datetime;
   - daily orders: a unique date and a list of cars with optional matching permit references;
   - parking events: car reference, entering/leaving type, and timestamp.
 - The global working date defaults to today. Selecting any date automatically creates an empty order if needed and opens that order in Daily Orders. The Cars tab daily-order indicator follows this date; permit validity uses the actual current time.
 - Daily Orders supports editing dates, adding/removing cars, deleting orders and copying car membership from the previous order into an empty order. Deleting the current order leaves it absent until the date is selected again or Create order is clicked.
 - Car model and location fields are editable combo boxes. Click or focus the text field to see saved values; typing filters suggestions by a case-insensitive substring. The arrow also opens the full list. New values are remembered in SQLite after a successful car save, even if the car is later edited or deleted. Existing databases populate the vocabulary from their cars.
+- Plate suffixes use the same persistent editable combo box. Plates are displayed and searched as a single string. Select multiple car rows using Ctrl/Shift (or Ctrl+A) and use Set plate suffix to update their suffixes in one transaction. Empty suffix clears the suffix. The numeric portion and suffix together are unique.
 - Cars tab includes:
   - location filtering;
   - automatic license-plate search with whitespace-trimmed partial matching;
@@ -44,7 +45,7 @@ python parking_manager.py --database /path/to/parking.db
 
 ## Database migration
 
-Back up your SQLite file before upgrading. The old daily_car_list is grouped by date automatically. Identical duplicate rows are consolidated. Conflicting duplicates or mismatched permit references stop migration without removing the legacy rows; correct the old database before retrying.
+Back up your SQLite file before upgrading. Old license plate strings are copied unchanged into the first part, with an empty suffix; car IDs and references are preserved.  The old daily_car_list is grouped by date automatically. Identical duplicate rows are consolidated. Conflicting duplicates or mismatched permit references stop migration without removing the legacy rows; correct the old database before retrying.
 
 ## Tests
 

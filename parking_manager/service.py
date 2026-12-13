@@ -41,14 +41,14 @@ class ParkingService(QObject):
         for car in self.cars.list_cars():
             if location_filter and car.location != location_filter:
                 continue
-            if normalized_query and normalized_query not in car.license_plate.lower():
+            if normalized_query and normalized_query not in car.full_license_plate.lower():
                 continue
             if car.id is None:
                 continue
             rows.append(
                 CarDisplayRow(
                     car.id,
-                    car.license_plate,
+                    car.full_license_plate,
                     car.model,
                     car.location,
                     self.permits.has_valid_permit(car.id, now),

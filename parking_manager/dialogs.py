@@ -3,24 +3,37 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import QDate, QDateTime
-from PySide6.QtWidgets import QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QLineEdit, QMessageBox, QWidget
+from PySide6.QtWidgets import QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QWidget
 
 from parking_manager.widgets import FilterableComboBox
 from parking_manager.models import Car, DailyOrderEntry, IndividualPermit, ParkingEvent, car_label
 
 
+def valid_plate_suffix(value: str) -> bool:
+    return not value or (
+        len(value) == 2 and value[0].isalpha() and value[1] in "0123456789"
+    )
+
+
 class CarDialog(QDialog):
     def __init__(
         self, parent: QWidget, car: Car | None = None, *,
-        models: list[str], locations: list[str],
+        models: list[str], locations: list[str], suffixes: list[str] | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Car")
+        self._car = car
         self.plate_input = QLineEdit(car.license_plate if car else "", self)
+        self.plate_input.setPlaceholderText("1234")
+        self.suffix_input = FilterableComboBox(suffixes or [], car.plate_suffix if car else "", self)
+        self.suffix_input.lineEdit().setPlaceholderText("A1")
         self.model_input = FilterableComboBox(models, car.model if car else "", self)
         self.location_input = FilterableComboBox(locations, car.location if car else "", self)
         form = QFormLayout(self)
-        form.addRow("License plate", self.plate_input)
+        plate_row = QHBoxLayout()
+        plate_row.addWidget(self.plate_input, 2)
+        plate_row.addWidget(self.suffix_input, 1)
+        form.addRow("License plate", plate_row)
         form.addRow("Model", self.model_input)
         form.addRow("Location", self.location_input)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -28,27 +41,66 @@ class CarDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
-        self.setTabOrder(self.plate_input, self.model_input)
+        self.setTabOrder(self.plate_input, self.suffix_input)
+        self.setTabOrder(self.suffix_input, self.model_input)
         self.setTabOrder(self.model_input, self.location_input)
         self.plate_input.setFocus()
 
     def get_car(self, car_id: int | None = None) -> Car:
+        plate = self.plate_input.text()
+        # Do not normalize an unchanged migrated value.
+        if self._car is None or plate != self._car.license_plate:
+            plate = plate.strip()
         return Car(
             car_id,
-            self.plate_input.text().strip(),
+            plate,
             self.model_input.currentText().strip(),
             self.location_input.currentText().strip(),
+            self.suffix_input.currentText().strip(),
         )
 
     def accept(self) -> None:
         if not self.plate_input.text().strip():
             QMessageBox.warning(self, "Missing license plate", "License plate is required.")
             return
+        plate = self.get_car().license_plate
+        if (self._car is None or plate != self._car.license_plate) and (
+            len(plate) != 4 or any(ch not in "0123456789" for ch in plate)
+        ):
+            QMessageBox.warning(self, "Invalid license plate", "Enter exactly four digits.")
+            return
+        if not valid_plate_suffix(self.suffix_input.currentText().strip()):
+            QMessageBox.warning(self, "Invalid suffix", "Enter a letter and a digit, or leave it empty.")
+            return
         if not self.model_input.currentText().strip():
             QMessageBox.warning(self, "Missing model", "Model is required.")
             return
         if not self.location_input.currentText().strip():
             QMessageBox.warning(self, "Missing location", "Location is required.")
+            return
+        super().accept()
+
+
+class PlateSuffixDialog(QDialog):
+    def __init__(self, parent: QWidget, suffixes: list[str], count: int) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Set plate suffix")
+        self.suffix_input = FilterableComboBox(suffixes, "", self)
+        self.suffix_input.lineEdit().setPlaceholderText("A1 (empty to clear)")
+        form = QFormLayout(self)
+        form.addRow(f"Suffix for {count} selected car(s)", self.suffix_input)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+        self.suffix_input.setFocus()
+
+    def get_suffix(self) -> str:
+        return self.suffix_input.currentText().strip()
+
+    def accept(self) -> None:
+        if not valid_plate_suffix(self.get_suffix()):
+            QMessageBox.warning(self, "Invalid suffix", "Enter a letter and a digit, or leave it empty.")
             return
         super().accept()
 
