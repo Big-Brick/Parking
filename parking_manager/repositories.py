@@ -45,9 +45,13 @@ class CarRepository:
         rows = self.db.fetch_all("SELECT * FROM cars ORDER BY license_plate COLLATE NOCASE")
         return [Car(row["id"], row["license_plate"], row["model"], row["location"]) for row in rows]
 
+    def list_models(self) -> list[str]:
+        rows = self.db.fetch_all("SELECT name FROM car_models")
+        return sorted((row["name"] for row in rows), key=lambda name: (name.casefold(), name))
+
     def list_locations(self) -> list[str]:
-        rows = self.db.fetch_all("SELECT DISTINCT location FROM cars ORDER BY location COLLATE NOCASE")
-        return [row["location"] for row in rows]
+        rows = self.db.fetch_all("SELECT name FROM car_locations")
+        return sorted((row["name"] for row in rows), key=lambda name: (name.casefold(), name))
 
 
 class PermitRepository:

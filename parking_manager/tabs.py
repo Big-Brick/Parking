@@ -85,7 +85,8 @@ class CarsTab(BaseTab):
         self.table.setModel(self.model)
 
     def add_car(self) -> None:
-        dialog = CarDialog(self)
+        dialog = CarDialog(self, models=self.service.cars.list_models(),
+                           locations=self.service.cars.list_locations())
         if dialog.exec() == QDialog.DialogCode.Accepted:
             try:
                 self.service.cars.add_car(dialog.get_car())
@@ -100,7 +101,8 @@ class CarsTab(BaseTab):
         car = self.service.cars.get_car(car_id)
         if car is None:
             return
-        dialog = CarDialog(self, car)
+        dialog = CarDialog(self, car, models=self.service.cars.list_models(),
+                           locations=self.service.cars.list_locations())
         if dialog.exec() == QDialog.DialogCode.Accepted:
             try:
                 self.service.cars.update_car(dialog.get_car(car_id))

@@ -27,6 +27,39 @@ class DatabaseManager:
                 location TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS car_models (
+                name TEXT PRIMARY KEY NOT NULL CHECK(length(trim(name)) > 0)
+            );
+
+            CREATE TABLE IF NOT EXISTS car_locations (
+                name TEXT PRIMARY KEY NOT NULL CHECK(length(trim(name)) > 0)
+            );
+
+            -- Retain vocabulary even after a car is edited or deleted.
+            CREATE TRIGGER IF NOT EXISTS remember_car_values_insert
+            AFTER INSERT ON cars
+            BEGIN
+                INSERT OR IGNORE INTO car_models (name)
+                    SELECT NEW.model WHERE length(trim(NEW.model)) > 0;
+                INSERT OR IGNORE INTO car_locations (name)
+                    SELECT NEW.location WHERE length(trim(NEW.location)) > 0;
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS remember_car_values_update
+            AFTER UPDATE OF model, location ON cars
+            BEGIN
+                INSERT OR IGNORE INTO car_models (name)
+                    SELECT NEW.model WHERE length(trim(NEW.model)) > 0;
+                INSERT OR IGNORE INTO car_locations (name)
+                    SELECT NEW.location WHERE length(trim(NEW.location)) > 0;
+            END;
+
+            -- Idempotent backfill for existing databases.
+            INSERT OR IGNORE INTO car_models (name)
+                SELECT DISTINCT model FROM cars WHERE length(trim(model)) > 0;
+            INSERT OR IGNORE INTO car_locations (name)
+                SELECT DISTINCT location FROM cars WHERE length(trim(location)) > 0;
+
             CREATE TABLE IF NOT EXISTS individual_permits (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 car_id INTEGER NOT NULL,

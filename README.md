@@ -12,6 +12,7 @@ A local desktop parking-lot manager implemented with Python, PySide6, and embedd
   - parking events: car reference, entering/leaving type, and timestamp.
 - The global working date defaults to today. Selecting any date automatically creates an empty order if needed and opens that order in Daily Orders. The Cars tab daily-order indicator follows this date; permit validity uses the actual current time.
 - Daily Orders supports editing dates, adding/removing cars, deleting orders and copying car membership from the previous order into an empty order. Deleting the current order leaves it absent until the date is selected again or Create order is clicked.
+- Car model and location fields are editable combo boxes. Click or focus the text field to see saved values; typing filters suggestions by a case-insensitive substring. The arrow also opens the full list. New values are remembered in SQLite after a successful car save, even if the car is later edited or deleted. Existing databases populate the vocabulary from their cars.
 - Cars tab includes:
   - location filtering;
   - automatic license-plate search with whitespace-trimmed partial matching;

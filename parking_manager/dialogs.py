@@ -5,16 +5,20 @@ from datetime import date
 from PySide6.QtCore import QDate, QDateTime
 from PySide6.QtWidgets import QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QLineEdit, QMessageBox, QWidget
 
+from parking_manager.widgets import FilterableComboBox
 from parking_manager.models import Car, DailyOrderEntry, IndividualPermit, ParkingEvent, car_label
 
 
 class CarDialog(QDialog):
-    def __init__(self, parent: QWidget, car: Car | None = None) -> None:
+    def __init__(
+        self, parent: QWidget, car: Car | None = None, *,
+        models: list[str], locations: list[str],
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Car")
         self.plate_input = QLineEdit(car.license_plate if car else "")
-        self.model_input = QLineEdit(car.model if car else "")
-        self.location_input = QLineEdit(car.location if car else "")
+        self.model_input = FilterableComboBox(models, car.model if car else "", self)
+        self.location_input = FilterableComboBox(locations, car.location if car else "", self)
         form = QFormLayout(self)
         form.addRow("License plate", self.plate_input)
         form.addRow("Model", self.model_input)
@@ -28,18 +32,18 @@ class CarDialog(QDialog):
         return Car(
             car_id,
             self.plate_input.text().strip(),
-            self.model_input.text().strip(),
-            self.location_input.text().strip(),
+            self.model_input.currentText().strip(),
+            self.location_input.currentText().strip(),
         )
 
     def accept(self) -> None:
         if not self.plate_input.text().strip():
             QMessageBox.warning(self, "Missing license plate", "License plate is required.")
             return
-        if not self.model_input.text().strip():
+        if not self.model_input.currentText().strip():
             QMessageBox.warning(self, "Missing model", "Model is required.")
             return
-        if not self.location_input.text().strip():
+        if not self.location_input.currentText().strip():
             QMessageBox.warning(self, "Missing location", "Location is required.")
             return
         super().accept()
