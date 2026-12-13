@@ -26,6 +26,18 @@ class CarRepository:
         )
         return int(cursor.lastrowid)
 
+    def add_cars(self, cars: list[Car]) -> list[int]:
+        """Insert the entire batch or roll back all rows and vocabulary changes."""
+        ids: list[int] = []
+        with self.db.connection:
+            for car in cars:
+                cursor = self.db.connection.execute(
+                    "INSERT INTO cars (license_plate, model, location, plate_suffix) VALUES (?, ?, ?, ?)",
+                    (car.license_plate, car.model, car.location, car.plate_suffix),
+                )
+                ids.append(int(cursor.lastrowid))
+        return ids
+
     def update_car(self, car: Car) -> None:
         self.db.execute(
             "UPDATE cars SET license_plate = ?, model = ?, location = ?, plate_suffix = ? WHERE id = ?",

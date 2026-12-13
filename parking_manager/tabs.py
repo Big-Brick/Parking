@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QTableView, QVBoxLayout, QWidget
 
+from parking_manager.bulk_cars_dialog import BulkCarsDialog
 from parking_manager.delegates import ButtonDelegate, StatusDotDelegate
 from parking_manager.dialogs import CarDialog, ParkingEventDialog, PermitDialog, PlateSuffixDialog
 from parking_manager.models import ALL_LOCATIONS, car_label
@@ -48,6 +49,8 @@ class CarsTab(BaseTab):
         self.table.setSelectionMode(QTableView.SelectionMode.ExtendedSelection)
 
         add_button = QPushButton("Add")
+        self.bulk_add_button = QPushButton("Bulk add")
+        self.bulk_add_button.clicked.connect(self.bulk_add_cars)
         self.edit_button = QPushButton("Edit")
         self.delete_button = QPushButton("Delete")
         self.suffix_button = QPushButton("Set plate suffix")
@@ -68,6 +71,7 @@ class CarsTab(BaseTab):
         filters.addWidget(self.search_input)
         buttons = QHBoxLayout()
         buttons.addWidget(add_button)
+        buttons.addWidget(self.bulk_add_button)
         buttons.addWidget(self.edit_button)
         buttons.addWidget(self.delete_button)
         buttons.addWidget(self.suffix_button)
@@ -168,6 +172,11 @@ class CarsTab(BaseTab):
                     )
             except Exception as exc:
                 self.show_error(exc)
+
+    def bulk_add_cars(self) -> None:
+        dialog = BulkCarsDialog(self, self.service.cars)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.service.data_changed.emit()
 
     def add_car(self) -> None:
         dialog = CarDialog(self, models=self.service.cars.list_models(),

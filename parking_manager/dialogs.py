@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import re
 from datetime import date
 
 from PySide6.QtCore import QDate, QDateTime
-from PySide6.QtWidgets import QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QPlainTextEdit, QLabel, QSpinBox, QWidget
 
 from parking_manager.widgets import FilterableComboBox
 from parking_manager.models import Car, DailyOrderEntry, IndividualPermit, ParkingEvent, car_label
@@ -19,12 +20,26 @@ class CarDialog(QDialog):
     def __init__(
         self, parent: QWidget, car: Car | None = None, *,
         models: list[str], locations: list[str], suffixes: list[str] | None = None,
+        bulk: bool = False,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Car")
+        if bulk and car is not None:
+            raise ValueError("Bulk mode is for new cars only")
+        self.bulk = bulk
+        self.setWindowTitle("Add multiple cars" if bulk else "Car")
         self._car = car
-        self.plate_input = QLineEdit((car.license_plate or "") if car else "", self)
-        self.plate_input.setPlaceholderText("1234")
+        if bulk:
+            self.plate_input = QPlainTextEdit(self)
+            self.plate_input.setPlaceholderText("0123, 0456, 0789\nOr one number per line")
+            self.plate_input.setTabChangesFocus(True)
+            self.plate_input.setMinimumHeight(100)
+        else:
+            self.plate_input = QLineEdit((car.license_plate or "") if car else "", self)
+            self.plate_input.setPlaceholderText("1234")
+        self.bulk_count_label = QLabel(self)
+        self.no_plate_count = QSpinBox(self)
+        self.no_plate_count.setRange(1, 10000)
+        self.no_plate_count.setValue(1)
         self.suffix_input = FilterableComboBox(suffixes or [], car.plate_suffix if car else "", self)
         self.suffix_input.lineEdit().setPlaceholderText("A1")
         self.no_plate_checkbox = QCheckBox("No license plate (б/н)", self)
@@ -37,8 +52,18 @@ class CarDialog(QDialog):
         plate_row = QHBoxLayout()
         plate_row.addWidget(self.plate_input, 2)
         plate_row.addWidget(self.suffix_input, 1)
-        form.addRow("License plate", plate_row)
+        form.addRow("License plates" if bulk else "License plate", plate_row)
         form.addRow("", self.no_plate_checkbox)
+        if bulk:
+            form.addRow("Unnumbered quantity", self.no_plate_count)
+            form.addRow("", self.bulk_count_label)
+            self.plate_input.textChanged.connect(self.refresh_bulk_count)
+            self.no_plate_count.valueChanged.connect(self.refresh_bulk_count)
+            self.no_plate_checkbox.toggled.connect(self.refresh_bulk_count)
+            self.refresh_bulk_count()
+        else:
+            self.bulk_count_label.hide()
+            self.no_plate_count.hide()
         form.addRow("Model", self.model_input)
         form.addRow("Location", self.location_input)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -48,7 +73,11 @@ class CarDialog(QDialog):
 
         self.setTabOrder(self.plate_input, self.suffix_input)
         self.setTabOrder(self.suffix_input, self.no_plate_checkbox)
-        self.setTabOrder(self.no_plate_checkbox, self.model_input)
+        if bulk:
+            self.setTabOrder(self.no_plate_checkbox, self.no_plate_count)
+            self.setTabOrder(self.no_plate_count, self.model_input)
+        else:
+            self.setTabOrder(self.no_plate_checkbox, self.model_input)
         self.setTabOrder(self.model_input, self.location_input)
         if self.no_plate_checkbox.isChecked():
             self.no_plate_checkbox.setFocus()
@@ -58,8 +87,31 @@ class CarDialog(QDialog):
     def update_plate_fields(self, no_plate: bool) -> None:
         self.plate_input.setEnabled(not no_plate)
         self.suffix_input.setEnabled(not no_plate)
+        self.no_plate_count.setEnabled(self.bulk and no_plate)
+
+    def plate_numbers(self) -> list[str]:
+        if not self.bulk:
+            return [self.plate_input.text()]
+        return [part for part in re.split(r"[\s,;]+", self.plate_input.toPlainText().strip()) if part]
+
+    def refresh_bulk_count(self, *_args) -> None:
+        if self.bulk:
+            count = self.no_plate_count.value() if self.no_plate_checkbox.isChecked() else len(self.plate_numbers())
+            self.bulk_count_label.setText(f"Cars to add: {count}")
+
+    def get_cars(self) -> list[Car]:
+        if not self.bulk:
+            return [self.get_car()]
+        model = self.model_input.currentText().strip()
+        location = self.location_input.currentText().strip()
+        if self.no_plate_checkbox.isChecked():
+            return [Car(None, None, model, location) for _ in range(self.no_plate_count.value())]
+        suffix = self.suffix_input.currentText().strip()
+        return [Car(None, number, model, location, suffix) for number in self.plate_numbers()]
 
     def get_car(self, car_id: int | None = None) -> Car:
+        if self.bulk:
+            raise ValueError("Use get_cars() in bulk mode")
         plate = self.plate_input.text()
         # Do not normalize an unchanged migrated value.
         if self._car is None or plate != self._car.license_plate:
@@ -74,14 +126,18 @@ class CarDialog(QDialog):
 
     def accept(self) -> None:
         if not self.no_plate_checkbox.isChecked():
-            plate = self.get_car().license_plate
-            if not plate or not plate.strip():
+            numbers = self.plate_numbers() if self.bulk else [self.get_car().license_plate]
+            if not numbers or any(not plate or not plate.strip() for plate in numbers):
                 QMessageBox.warning(self, "Missing license plate", "Enter a number or select No license plate.")
                 return
-            if (self._car is None or plate != self._car.license_plate) and (
-                len(plate) != 4 or any(ch not in "0123456789" for ch in plate)
-            ):
-                QMessageBox.warning(self, "Invalid license plate", "Enter exactly four digits.")
+            for plate in numbers:
+                if (self._car is None or plate != self._car.license_plate) and (
+                    len(plate) != 4 or any(ch not in "0123456789" for ch in plate)
+                ):
+                    QMessageBox.warning(self, "Invalid license plate", f"Enter exactly four digits: {plate!r}.")
+                    return
+            if self.bulk and len(set(numbers)) != len(numbers):
+                QMessageBox.warning(self, "Duplicate license plates", "The same number occurs more than once.")
                 return
             if not valid_plate_suffix(self.suffix_input.currentText().strip()):
                 QMessageBox.warning(self, "Invalid suffix", "Enter a letter and a digit, or leave it empty.")
