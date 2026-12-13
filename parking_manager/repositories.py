@@ -45,19 +45,25 @@ class CarRepository:
         rows = self.db.fetch_all("SELECT * FROM cars ORDER BY license_plate COLLATE NOCASE, plate_suffix COLLATE NOCASE, id")
         return [Car(row["id"], row["license_plate"], row["model"], row["location"], row["plate_suffix"]) for row in rows]
 
-    def set_plate_suffix(self, car_ids: list[int], suffix: str) -> None:
+    def set_plate_suffix(self, car_ids: list[int], suffix: str) -> tuple[int, int]:
         ids = list(dict.fromkeys(car_ids))
-        if not ids:
-            return
-        # A collision on any row rolls back the whole operation, including
-        # vocabulary updates done by the database triggers.
+        updated = skipped = 0
+        # A collision on any numbered row rolls back the whole operation,
+        # including vocabulary updates done by database triggers.
         with self.db.connection:
             for car_id in ids:
                 cursor = self.db.connection.execute(
-                    "UPDATE cars SET plate_suffix = ? WHERE id = ?", (suffix, car_id)
+                    "UPDATE cars SET plate_suffix = ? WHERE id = ? AND license_plate IS NOT NULL",
+                    (suffix, car_id),
                 )
-                if cursor.rowcount != 1:
-                    raise ValueError(f"Car #{car_id} no longer exists")
+                if cursor.rowcount == 1:
+                    updated += 1
+                else:
+                    row = self.db.fetch_one("SELECT license_plate FROM cars WHERE id = ?", (car_id,))
+                    if row is None:
+                        raise ValueError(f"Car #{car_id} no longer exists")
+                    skipped += 1
+        return updated, skipped
 
     def list_plate_suffixes(self) -> list[str]:
         rows = self.db.fetch_all("SELECT name FROM plate_suffixes")

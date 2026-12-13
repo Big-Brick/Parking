@@ -147,8 +147,13 @@ class CarsTab(BaseTab):
         dialog = PlateSuffixDialog(self, self.service.cars.list_plate_suffixes(), len(ids))
         if dialog.exec() == QDialog.DialogCode.Accepted:
             try:
-                self.service.cars.set_plate_suffix(ids, dialog.get_suffix())
+                updated, skipped = self.service.cars.set_plate_suffix(ids, dialog.get_suffix())
                 self.service.data_changed.emit()
+                if skipped:
+                    QMessageBox.information(
+                        self, "Set plate suffix",
+                        f"Updated {updated}; skipped {skipped} car(s) without license plates.",
+                    )
             except Exception as exc:
                 self.show_error(exc)
 

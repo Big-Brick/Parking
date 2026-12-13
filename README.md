@@ -14,6 +14,7 @@ A local desktop parking-lot manager implemented with Python, PySide6, and embedd
 - Daily Orders supports editing dates, adding/removing cars, deleting orders and copying car membership from the previous order into an empty order. Deleting the current order leaves it absent until the date is selected again or Create order is clicked.
 - Car model and location fields are editable combo boxes. Click or focus the text field to see saved values; typing filters suggestions by a case-insensitive substring. The arrow also opens the full list. New values are remembered in SQLite after a successful car save, even if the car is later edited or deleted. Existing databases populate the vocabulary from their cars.
 - Plate suffixes use the same persistent editable combo box. Plates are displayed and searched as a single string. Select multiple car rows using Ctrl/Shift (or Ctrl+A) and use Set plate suffix to update their suffixes in one transaction. Empty suffix clears the suffix. The numeric portion and suffix together are unique.
+- Cars without a license plate can be recorded using the No license plate checkbox. They are stored with a NULL plate and empty suffix, displayed/searchable as б/н, and skipped by bulk suffix assignment. Multiple unnumbered cars are supported; their IDs remain distinct.
 - Cars tab includes:
   - Add permit for one selected car, and Add to daily order for one or multiple cars on the global working date (already listed cars are skipped; a permit is linked only if exactly one overlaps that date);
   - location filtering;

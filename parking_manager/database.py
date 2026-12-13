@@ -23,11 +23,12 @@ class DatabaseManager:
             """
             CREATE TABLE IF NOT EXISTS cars (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                license_plate TEXT NOT NULL,
+                license_plate TEXT,
                 model TEXT NOT NULL,
                 location TEXT NOT NULL,
                 plate_suffix TEXT NOT NULL DEFAULT '',
-                UNIQUE (license_plate, plate_suffix)
+                UNIQUE (license_plate, plate_suffix),
+                CHECK (license_plate IS NOT NULL OR plate_suffix = '')
             );
 
             CREATE TABLE IF NOT EXISTS car_models (
@@ -146,11 +147,15 @@ class DatabaseManager:
         self.migrate_daily_orders()
 
     def migrate_license_plates(self) -> None:
-        # Rebuild the parent table to replace its single-column UNIQUE
-        # constraint. Keep IDs, old text and the AUTOINCREMENT high-water mark.
-        columns = self.connection.execute("PRAGMA table_info(cars)").fetchall()
-        if not columns or any(column["name"] == "plate_suffix" for column in columns):
+        # Rebuild either legacy cars schema to support nullable plates and
+        # composite uniqueness. Keep IDs, text, suffixes and the sequence.
+        columns = {row["name"]: row for row in self.connection.execute("PRAGMA table_info(cars)")}
+        if not columns:
             return
+        has_suffix = "plate_suffix" in columns
+        if has_suffix and not columns["license_plate"]["notnull"]:
+            return
+        suffix_expression = "plate_suffix" if has_suffix else "''"
 
         # SQLite requires disabling FK enforcement outside the transaction
         # for a parent-table rebuild. Validate before committing and restore it.
@@ -164,16 +169,17 @@ class DatabaseManager:
                 self.connection.execute("""
                     CREATE TABLE cars_new (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        license_plate TEXT NOT NULL,
+                        license_plate TEXT,
                         model TEXT NOT NULL,
                         location TEXT NOT NULL,
                         plate_suffix TEXT NOT NULL DEFAULT '',
-                        UNIQUE (license_plate, plate_suffix)
+                        UNIQUE (license_plate, plate_suffix),
+                        CHECK (license_plate IS NOT NULL OR plate_suffix = '')
                     )
                 """)
-                self.connection.execute("""
+                self.connection.execute(f"""
                     INSERT INTO cars_new (id, license_plate, model, location, plate_suffix)
-                    SELECT id, license_plate, model, location, '' FROM cars
+                    SELECT id, license_plate, model, location, {suffix_expression} FROM cars
                 """)
                 self.connection.execute("DROP TABLE cars")
                 self.connection.execute("ALTER TABLE cars_new RENAME TO cars")

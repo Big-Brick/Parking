@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import QDate, QDateTime
-from PySide6.QtWidgets import QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QWidget
 
 from parking_manager.widgets import FilterableComboBox
 from parking_manager.models import Car, DailyOrderEntry, IndividualPermit, ParkingEvent, car_label
@@ -23,10 +23,14 @@ class CarDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Car")
         self._car = car
-        self.plate_input = QLineEdit(car.license_plate if car else "", self)
+        self.plate_input = QLineEdit((car.license_plate or "") if car else "", self)
         self.plate_input.setPlaceholderText("1234")
         self.suffix_input = FilterableComboBox(suffixes or [], car.plate_suffix if car else "", self)
         self.suffix_input.lineEdit().setPlaceholderText("A1")
+        self.no_plate_checkbox = QCheckBox("No license plate (б/н)", self)
+        self.no_plate_checkbox.setChecked(car is not None and car.license_plate is None)
+        self.no_plate_checkbox.toggled.connect(self.update_plate_fields)
+        self.update_plate_fields(self.no_plate_checkbox.isChecked())
         self.model_input = FilterableComboBox(models, car.model if car else "", self)
         self.location_input = FilterableComboBox(locations, car.location if car else "", self)
         form = QFormLayout(self)
@@ -34,6 +38,7 @@ class CarDialog(QDialog):
         plate_row.addWidget(self.plate_input, 2)
         plate_row.addWidget(self.suffix_input, 1)
         form.addRow("License plate", plate_row)
+        form.addRow("", self.no_plate_checkbox)
         form.addRow("Model", self.model_input)
         form.addRow("Location", self.location_input)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -42,9 +47,17 @@ class CarDialog(QDialog):
         form.addRow(buttons)
 
         self.setTabOrder(self.plate_input, self.suffix_input)
-        self.setTabOrder(self.suffix_input, self.model_input)
+        self.setTabOrder(self.suffix_input, self.no_plate_checkbox)
+        self.setTabOrder(self.no_plate_checkbox, self.model_input)
         self.setTabOrder(self.model_input, self.location_input)
-        self.plate_input.setFocus()
+        if self.no_plate_checkbox.isChecked():
+            self.no_plate_checkbox.setFocus()
+        else:
+            self.plate_input.setFocus()
+
+    def update_plate_fields(self, no_plate: bool) -> None:
+        self.plate_input.setEnabled(not no_plate)
+        self.suffix_input.setEnabled(not no_plate)
 
     def get_car(self, car_id: int | None = None) -> Car:
         plate = self.plate_input.text()
@@ -53,25 +66,26 @@ class CarDialog(QDialog):
             plate = plate.strip()
         return Car(
             car_id,
-            plate,
+            None if self.no_plate_checkbox.isChecked() else plate,
             self.model_input.currentText().strip(),
             self.location_input.currentText().strip(),
-            self.suffix_input.currentText().strip(),
+            "" if self.no_plate_checkbox.isChecked() else self.suffix_input.currentText().strip(),
         )
 
     def accept(self) -> None:
-        if not self.plate_input.text().strip():
-            QMessageBox.warning(self, "Missing license plate", "License plate is required.")
-            return
-        plate = self.get_car().license_plate
-        if (self._car is None or plate != self._car.license_plate) and (
-            len(plate) != 4 or any(ch not in "0123456789" for ch in plate)
-        ):
-            QMessageBox.warning(self, "Invalid license plate", "Enter exactly four digits.")
-            return
-        if not valid_plate_suffix(self.suffix_input.currentText().strip()):
-            QMessageBox.warning(self, "Invalid suffix", "Enter a letter and a digit, or leave it empty.")
-            return
+        if not self.no_plate_checkbox.isChecked():
+            plate = self.get_car().license_plate
+            if not plate or not plate.strip():
+                QMessageBox.warning(self, "Missing license plate", "Enter a number or select No license plate.")
+                return
+            if (self._car is None or plate != self._car.license_plate) and (
+                len(plate) != 4 or any(ch not in "0123456789" for ch in plate)
+            ):
+                QMessageBox.warning(self, "Invalid license plate", "Enter exactly four digits.")
+                return
+            if not valid_plate_suffix(self.suffix_input.currentText().strip()):
+                QMessageBox.warning(self, "Invalid suffix", "Enter a letter and a digit, or leave it empty.")
+                return
         if not self.model_input.currentText().strip():
             QMessageBox.warning(self, "Missing model", "Model is required.")
             return

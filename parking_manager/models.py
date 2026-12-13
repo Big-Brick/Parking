@@ -13,13 +13,15 @@ EventType = Literal["entering", "leaving"]
 @dataclass(slots=True)
 class Car:
     id: int | None
-    license_plate: str
+    license_plate: str | None
     model: str
     location: str
     plate_suffix: str = ""
 
     @property
     def full_license_plate(self) -> str:
+        if self.license_plate is None:
+            return "б/н"
         return f"{self.license_plate} {self.plate_suffix}" if self.plate_suffix else self.license_plate
 
 
