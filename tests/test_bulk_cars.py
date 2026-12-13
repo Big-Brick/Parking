@@ -94,3 +94,16 @@ class BulkCarsTests(unittest.TestCase):
             dialog.accept()
         self.assertNotEqual(dialog.result(), QDialog.DialogCode.Accepted)
         self.assertEqual(len(dialog.pending), 1)
+
+    def test_bulk_arbitrary_formats_with_embedded_spaces(self):
+        dialog = CarDialog(self.parent, models=[], locations=[], bulk=True)
+        dialog.one_per_line.setChecked(True)
+        dialog.plate_input.setPlainText("AA 1234 BC\nX-987654\n123\n")
+        dialog.suffix_input.setEditText("XYZ")
+        dialog.model_input.setEditText("M")
+        dialog.location_input.setEditText("L")
+        self.assertEqual(dialog.bulk_count_label.text(), "Cars to add: 3")
+        dialog.accept()
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+        self.assertEqual([c.license_plate for c in dialog.get_cars()], ["AA 1234 BC", "X-987654", "123"])
+        self.assertTrue(all(c.plate_suffix == "XYZ" for c in dialog.get_cars()))

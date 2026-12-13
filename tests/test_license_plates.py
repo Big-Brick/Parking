@@ -7,9 +7,9 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QItemSelectionModel
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QWidget
 from parking_manager.database import DatabaseManager
-from parking_manager.dialogs import CarDialog, valid_plate_suffix
+from parking_manager.dialogs import CarDialog, PlateSuffixDialog
 from parking_manager.models import Car, car_label
 from parking_manager.repositories import CarRepository
 from parking_manager.service import ParkingService
@@ -106,8 +106,6 @@ class LicensePlateTests(unittest.TestCase):
         self.assertEqual(dialog.suffix_input.currentText(), "A1")
         dialog.suffix_input.setEditText("Б2")
         self.assertEqual(dialog.get_car(a).full_license_plate, "0123 Б2")
-        self.assertTrue(valid_plate_suffix("Б2"))
-        self.assertFalse(valid_plate_suffix("22"))
         tab = CarsTab(service)
         selection = tab.table.selectionModel()
         for row in range(2):
@@ -117,3 +115,22 @@ class LicensePlateTests(unittest.TestCase):
         self.assertTrue(tab.suffix_button.isEnabled())
         self.assertFalse(tab.edit_button.isEnabled())
         self.assertFalse(tab.delete_button.isEnabled())
+
+    def test_arbitrary_plate_and_suffix_formats(self):
+        parent = QWidget()
+        dialog = CarDialog(parent, models=["M"], locations=["L"])
+        dialog.plate_input.setText("AA 12345-BC")
+        dialog.model_input.setEditText("M")
+        dialog.location_input.setEditText("L")
+        dialog.suffix_input.setEditText("22 XYZ")
+        dialog.accept()
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+        car = dialog.get_car()
+        self.assertEqual(car.full_license_plate, "AA 12345-BC 22 XYZ")
+        car_id = self.cars.add_car(car)
+        suffix = PlateSuffixDialog(parent, [], 1)
+        suffix.suffix_input.setEditText("ABC-999")
+        suffix.accept()
+        self.assertEqual(suffix.result(), QDialog.DialogCode.Accepted)
+        self.cars.set_plate_suffix([car_id], suffix.get_suffix())
+        self.assertEqual(self.cars.get_car(car_id).full_license_plate, "AA 12345-BC ABC-999")
