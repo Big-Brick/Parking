@@ -95,6 +95,18 @@ class CarsTab(BaseTab):
         self.table.selectionModel().selectionChanged.connect(self.update_selection_buttons)
         self.update_selection_buttons()
 
+    def show_location(self, location: str | None) -> None:
+        # Clear an unrelated plate search so the summary and drill-down agree.
+        search_blocked = self.search_input.blockSignals(True)
+        location_blocked = self.location_filter.blockSignals(True)
+        try:
+            self.search_input.clear()
+            self.location_filter.setCurrentIndex(max(0, self.location_filter.findData(location)))
+        finally:
+            self.search_input.blockSignals(search_blocked)
+            self.location_filter.blockSignals(location_blocked)
+        self.refresh()
+
     def selected_car_ids(self) -> list[int]:
         return [self.model.row_ids[index.row()]
                 for index in self.table.selectionModel().selectedRows()]

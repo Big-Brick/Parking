@@ -5,7 +5,7 @@ from datetime import date, datetime
 from PySide6.QtCore import QObject, Signal
 
 from parking_manager.database import DatabaseManager
-from parking_manager.models import CarDisplayRow, EventType
+from parking_manager.models import CarDisplayRow, EventType, LocationSummary
 from parking_manager.repositories import CarRepository, DailyOrderRepository, ParkingEventRepository, PermitRepository
 
 
@@ -56,6 +56,17 @@ class ParkingService(QObject):
                 )
             )
         return rows
+
+    def location_summaries(self) -> list[LocationSummary]:
+        # Use the same date and permit-validity semantics as the Cars tab.
+        # Start with the persistent vocabulary to include empty locations.
+        summaries = {name: LocationSummary(name) for name in self.cars.list_locations()}
+        for car in self.car_rows(None, ""):
+            summary = summaries.setdefault(car.location, LocationSummary(car.location))
+            summary.total += 1
+            summary.daily_order += int(car.is_on_daily_list)
+            summary.valid_permit += int(car.has_valid_individual_permit)
+        return sorted(summaries.values(), key=lambda row: (row.location.casefold(), row.location))
 
     def add_cars_to_working_order(self, car_ids: list[int]) -> tuple[int, int]:
         result = self.daily.add_cars_for_date(self.working_date, car_ids)

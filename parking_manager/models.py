@@ -64,6 +64,14 @@ class CarDisplayRow:
     is_on_daily_list: bool
 
 
+@dataclass(slots=True)
+class LocationSummary:
+    location: str
+    total: int = 0
+    daily_order: int = 0
+    valid_permit: int = 0
+
+
 def to_iso_datetime(value: datetime) -> str:
     return value.replace(microsecond=0).strftime(ISO_DATETIME)
 
