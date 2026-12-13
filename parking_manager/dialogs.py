@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from datetime import date
 
-from PySide6.QtCore import QDate, QDateTime
+from PySide6.QtCore import QDate, QDateTime, QTime
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QPlainTextEdit, QLabel, QSpinBox, QWidget
 
 from parking_manager.widgets import FilterableComboBox
@@ -172,9 +172,12 @@ class PermitDialog(QDialog):
         self.car_combo = QComboBox()
         for car in cars:
             self.car_combo.addItem(car_label(car), car.id)
-        self.start_input = QDateTimeEdit(QDateTime.currentDateTime())
+        start = QDateTime.currentDateTime()
+        if fixed_car_id is not None and permit is None:
+            start.setTime(QTime(0, 0))
+        self.start_input = QDateTimeEdit(start)
         self.start_input.setCalendarPopup(True)
-        self.end_input = QDateTimeEdit(QDateTime.currentDateTime().addDays(1))
+        self.end_input = QDateTimeEdit(start.addDays(1))
         self.end_input.setCalendarPopup(True)
         if permit:
             self.car_combo.setCurrentIndex(max(self.car_combo.findData(permit.car_id), 0))

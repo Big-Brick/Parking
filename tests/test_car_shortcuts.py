@@ -113,3 +113,13 @@ class CarShortcutsTests(unittest.TestCase):
             self.assertIn("already listed 1", info.call_args.args[2])
         self.assertEqual([e.car_id for e in self.service.daily.get_order(self.day).entries],
                          [self.ids[0]])
+
+    def test_fixed_car_permit_defaults_to_full_calendar_day(self):
+        parent = QWidget()
+        before = date.today()
+        dialog = PermitDialog(parent, self.service.cars.list_cars(), fixed_car_id=self.ids[0])
+        permit = dialog.get_permit()
+        self.assertIn(permit.start_date.date(), (before, date.today()))
+        self.assertEqual(permit.start_date.time(), datetime.min.time())
+        self.assertEqual(permit.end_date.time(), datetime.min.time())
+        self.assertEqual(permit.end_date.date(), permit.start_date.date() + timedelta(days=1))
